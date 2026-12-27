@@ -4,8 +4,12 @@ function showDash(){ $("#login").hidden=true;$("#dashboard").hidden=false;loadPr
 $("#loginForm").addEventListener("submit",async e=>{e.preventDefault();const f=new FormData(e.target);try{await api("/api/admin/login",{method:"POST",body:JSON.stringify({username:f.get("username"),password:f.get("password")})});showDash()}catch(err){$("#loginMsg").textContent=err.message}});
 $("#logout").onclick=async()=>{await api("/api/admin/logout",{method:"POST"});location.reload()};
 document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===b));$("#productsTab").hidden=b.dataset.tab!=="products";$("#ordersTab").hidden=b.dataset.tab!=="orders";if(b.dataset.tab==="orders")loadOrders()});
-function resetForm(){$("#productForm").reset();$("#productForm").elements.id.value="";$("#productForm").elements.in_stock.checked=true}
 function resetForm(){
+  const form = document.getElementById("productForm");
+  HTMLFormElement.prototype.reset.call(form);
+  form.elements.id.value = "";
+  form.elements.in_stock.checked = true;
+}function resetForm(){
   const form = $("#productForm");
   if (form.tagName === "FORM") {
     form.reset();
