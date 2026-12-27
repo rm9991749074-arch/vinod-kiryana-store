@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="hi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin | Vinod Kiryana Store</title><link rel="stylesheet" href="admin.css"></head>
+<body><main class="wrap"><header><div class="mark">VK</div><div><h1>VINOD KIRYANA STORE</h1><p>Admin Dashboard</p></div></header>
+<section id="login" class="panel"><h2>Admin Login</h2><form id="loginForm"><label>Username<input name="username" required autocomplete="username"></label><label>Password<input name="password" type="password" required autocomplete="current-password"></label><button>Login</button><p id="loginMsg" class="msg"></p></form></section>
+<section id="dashboard" hidden><div class="bar"><h2>Dashboard</h2><button class="secondary" id="logout">Logout</button></div>
+<nav><button class="tab active" data-tab="products">Products</button><button class="tab" data-tab="orders">Orders</button></nav>
+<div id="productsTab" class="panel"><h3>नया सामान जोड़ें / अपडेट करें</h3><form id="productForm" class="grid">
+<input type="hidden" name="id"><label>सामान का नाम<input name="name" required></label><label>कीमत (₹)<input name="price" type="number" min="0" step="0.01" required></label><label>Category<input name="category" placeholder="राशन"></label><label>Unit<input name="unit" placeholder="पैक / kg / पीस"></label><label class="wide">विवरण<input name="description"></label><label class="wide">फोटो URL (वैकल्पिक)<input name="image_url" type="url"></label><label><input name="in_stock" type="checkbox" checked> स्टॉक उपलब्ध</label><div class="wide actions"><button type="submit">Save Product</button><button type="button" class="secondary" id="reset">Clear</button></div></form><p id="productMsg" class="msg"></p><div id="productList"></div></div>
+<div id="ordersTab" class="panel" hidden><h3>ग्राहकों के ऑर्डर</h3><div id="ordersList"></div></div>
+</section><footer>Rudra Colony, Hanuman Mandir Wali Gali, Bhiwani</footer></main><script src="admin.js"></script></body></html>
