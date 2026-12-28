@@ -1,63 +1,239 @@
+```css
 * {
   box-sizing: border-box;
+}
+
+:root {
+  --green: #176b3a;
+  --dark-green: #104d2b;
+  --light-green: #eaf5ed;
+  --background: #f6f8f5;
+  --text: #222;
 }
 
 body {
   margin: 0;
   font-family: Arial, sans-serif;
-  background: #f5f7f2;
-  color: #222;
+  background: var(--background);
+  color: var(--text);
+  line-height: 1.6;
 }
 
 header {
-  background: #176b3a;
+  background: linear-gradient(135deg, #176b3a, #259653);
   color: white;
   text-align: center;
-  padding: 25px 12px;
+  padding: 35px 15px;
+  box-shadow: 0 3px 12px #00000018;
 }
 
 header h1 {
   margin: 0 0 8px;
+  font-size: 30px;
+  letter-spacing: 1px;
+}
+
+header p {
+  margin: 0;
+  font-size: 16px;
 }
 
 main {
-  max-width: 1100px;
+  max-width: 1150px;
   margin: auto;
-  padding: 20px;
+  padding: 25px 18px;
 }
 
 h2 {
-  color: #176b3a;
+  color: var(--green);
+  margin-top: 10px;
+}
+
+.store-tools {
+  background: white;
+  padding: 20px;
+  border-radius: 15px;
+  margin-bottom: 22px;
+  box-shadow: 0 3px 12px #00000009;
+}
+
+input,
+select,
+textarea {
+  width: 100%;
+  padding: 13px;
+  margin: 8px 0 15px;
+  border: 1px solid #d7dfd8;
+  border-radius: 9px;
+  font-size: 15px;
+  background: white;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  outline: 2px solid #8bc69e;
+  border-color: var(--green);
 }
 
 #products {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 15px;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 20px;
 }
 
 .product {
   background: white;
-  padding: 15px;
-  border-radius: 12px;
-  box-shadow: 0 2px 8px #00000012;
+  padding: 18px;
+  border-radius: 15px;
+  box-shadow: 0 3px 14px #0000000d;
+  border: 1px solid #edf0ed;
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.product:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 7px 20px #00000014;
+}
+
+.product img {
+  width: 100%;
+  height: 155px;
+  object-fit: contain;
+  background: #f7faf7;
+  border-radius: 10px;
+  margin-bottom: 12px;
 }
 
 .product h3 {
-  margin-top: 0;
-}
-
-.price {
-  color: #176b3a;
-  font-weight: bold;
+  margin: 5px 0;
   font-size: 19px;
 }
 
+.product p {
+  color: #666;
+  margin: 7px 0;
+}
+
+.price {
+  color: var(--green) !important;
+  font-weight: bold;
+  font-size: 20px;
+}
+
 button {
-  background: #176b3a;
+  background: var(--green);
   color: white;
   border: 0;
-  padding: 10px 15px;
-  border-radius: 7px;
+  padding: 12px 17px;
+  border-radius: 9px;
   cursor: pointer;
+  font-size: 15px;
+  font-weight: bold;
+  transition: background 0.2s;
 }
+
+button:hover {
+  background: var(--dark-green);
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.cart-section,
+.checkout-section {
+  background: white;
+  padding: 22px;
+  border-radius: 15px;
+  margin-top: 25px;
+  box-shadow: 0 3px 14px #00000009;
+}
+
+.cart-item {
+  padding: 13px 0;
+  border-bottom: 1px solid #eee;
+}
+
+.cart-item button {
+  margin: 4px;
+  padding: 8px 13px;
+}
+
+.checkout-section label {
+  display: block;
+  font-weight: bold;
+  margin-top: 10px;
+}
+
+.checkout-section textarea {
+  min-height: 85px;
+  resize: vertical;
+}
+
+#orderMessage {
+  color: var(--green);
+  font-weight: bold;
+  margin-top: 15px;
+}
+
+#orderMessage a {
+  display: inline-block;
+  color: white;
+  background: #168b48;
+  text-decoration: none;
+  padding: 12px 17px;
+  border-radius: 9px;
+  margin-top: 10px;
+}
+
+#orderMessage a:hover {
+  background: #106b37;
+}
+
+@media (max-width: 600px) {
+  header {
+    padding: 27px 12px;
+  }
+
+  header h1 {
+    font-size: 23px;
+  }
+
+  main {
+    padding: 15px 12px;
+  }
+
+  #products {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .product {
+    padding: 11px;
+  }
+
+  .product h3 {
+    font-size: 16px;
+  }
+
+  .product img {
+    height: 115px;
+  }
+
+  .price {
+    font-size: 16px;
+  }
+
+  button {
+    padding: 10px;
+    font-size: 13px;
+  }
+
+  .cart-section,
+  .checkout-section {
+    padding: 15px;
+  }
+}
+```
