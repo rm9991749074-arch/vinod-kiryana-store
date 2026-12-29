@@ -1,3 +1,4 @@
+```javascript
 const express = require("express");
 const helmet = require("helmet");
 const cookieParser = require("cookie-parser");
@@ -8,17 +9,21 @@ const path = require("path");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+
 const required = ["DATABASE_URL", "JWT_SECRET", "ADMIN_USERNAME", "ADMIN_PASSWORD"];
+
 for (const key of required) {
   if (!process.env[key]) {
     console.error(`Missing required environment variable: ${key}`);
     process.exit(1);
   }
 }
+
 if (process.env.JWT_SECRET.length < 32) {
   console.error("JWT_SECRET must be at least 32 characters.");
   process.exit(1);
 }
+
 if (process.env.ADMIN_PASSWORD.length < 12) {
   console.error("ADMIN_PASSWORD must be at least 12 characters.");
   process.exit(1);
@@ -26,7 +31,9 @@ if (process.env.ADMIN_PASSWORD.length < 12) {
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-  ssl: process.env.NODE_ENV === "production" ? { rejectUnauthorized: false } : false
+  ssl: process.env.NODE_ENV === "production"
+    ? { rejectUnauthorized: false }
+    : false
 });
 
 app.use(helmet({ contentSecurityPolicy: false }));
@@ -47,6 +54,7 @@ async function initDb() {
       in_stock BOOLEAN DEFAULT TRUE,
       created_at TIMESTAMPTZ DEFAULT NOW()
     );
+
     CREATE TABLE IF NOT EXISTS orders (
       id BIGSERIAL PRIMARY KEY,
       customer_name VARCHAR(120) NOT NULL,
@@ -58,107 +66,351 @@ async function initDb() {
       status VARCHAR(30) DEFAULT 'नया',
       created_at TIMESTAMPTZ DEFAULT NOW()
     );
+
+    ALTER TABLE orders
+    ADD COLUMN IF NOT EXISTS payment_method VARCHAR(40)
+    DEFAULT 'Cash on Delivery';
   `);
 }
+
 function auth(req, res, next) {
   const token = req.cookies.admin_token;
-  if (!token) return res.status(401).json({ error: "लॉगिन आवश्यक है।" });
+
+  if (!token) {
+    return res.status(401).json({ error: "लॉगिन आवश्यक है।" });
+  }
+
   try {
     req.admin = jwt.verify(token, process.env.JWT_SECRET);
     next();
   } catch {
-    return res.status(401).json({ error: "लॉगिन समाप्त हो गया। दोबारा लॉगिन करें।" });
+    return res.status(401).json({
+      error: "लॉगिन समाप्त हो गया। दोबारा लॉगिन करें।"
+    });
   }
 }
+
 const clean = v => String(v ?? "").trim();
 
-app.get("/api/health", (req,res)=>res.json({ok:true,store:"VINOD KIRYANA STORE"}));
-app.get("/api/products", async (req,res)=>{
+app.get("/api/health", (req, res) =>
+  res.json({ ok: true, store: "VINOD KIRYANA STORE" })
+);
+
+app.get("/api/products", async (req, res) => {
   try {
-    const { rows } = await pool.query("SELECT id,name,description,category,price,unit,image_url,in_stock FROM products ORDER BY id DESC");
+    const { rows } = await pool.query(
+      "SELECT id,name,description,category,price,unit,image_url,in_stock FROM products ORDER BY id DESC"
+    );
     res.json(rows);
-  } catch { res.status(500).json({error:"सामान लोड नहीं हो पाया।"}); }
+  } catch {
+    res.status(500).json({ error: "सामान लोड नहीं हो पाया।" });
+  }
 });
-app.post("/api/orders", async (req,res)=>{
+
+app.post("/api/orders", async (req, res) => {
   try {
-    const {name,phone,fulfillment,address,items} = req.body || {};
-    if (!clean(name) || !/^[0-9]{10}$/.test(clean(phone)) ||
-        !["Home Delivery","Store Pickup"].includes(fulfillment) ||
-        !Array.isArray(items) || !items.length || items.length > 50) {
-      return res.status(400).json({error:"कृपया सही नाम, 10 अंकों का मोबाइल और सामान भरें।"});
+    const {
+      name,
+      phone,
+      fulfillment,
+      address,
+      items
+    } = req.body || {};
+
+    const payment_method = req.body?.payment_method || "Cash on Delivery";
+
+    if (
+      !clean(name) ||
+      !/^[0-9]{10}$/.test(clean(phone)) ||
+      !["Home Delivery", "Store Pickup"].includes(fulfillment) ||
+      !["Cash on Delivery", "Store पर Cash Payment"].includes(payment_method) ||
+      !Array.isArray(items) ||
+      !items.length ||
+      items.length > 50
+    ) {
+      return res.status(400).json({
+        error: "कृपया सही जानकारी और सामान भरें।"
+      });
     }
-    const ids = items.map(x=>Number(x.id));
-    if (ids.some(x=>!Number.isInteger(x)||x<=0)) return res.status(400).json({error:"सामान की जानकारी सही नहीं है।"});
-    const {rows: products} = await pool.query("SELECT id,name,price FROM products WHERE id = ANY($1::int[]) AND in_stock = TRUE",[ids]);
-    const byId = new Map(products.map(p=>[p.id,p]));
-    let total=0, verified=[];
+
+    if (fulfillment === "Home Delivery" && !clean(address)) {
+      return res.status(400).json({
+        error: "डिलीवरी का पता जरूरी है।"
+      });
+    }
+
+    const ids = items.map(x => Number(x.id));
+
+    if (ids.some(x => !Number.isInteger(x) || x <= 0)) {
+      return res.status(400).json({
+        error: "सामान की जानकारी सही नहीं है।"
+      });
+    }
+
+    const { rows: products } = await pool.query(
+      "SELECT id,name,price FROM products WHERE id = ANY($1::int[]) AND in_stock = TRUE",
+      [ids]
+    );
+
+    const byId = new Map(products.map(p => [p.id, p]));
+
+    let total = 0;
+    let verified = [];
+
     for (const item of items) {
-      const p=byId.get(Number(item.id)), qty=Number(item.quantity);
-      if (!p || !Number.isInteger(qty) || qty<1 || qty>99) return res.status(400).json({error:"एक या अधिक सामान उपलब्ध नहीं हैं।"});
-      const line=Number(p.price)*qty; total+=line;
-      verified.push({id:p.id,name:p.name,price:Number(p.price),quantity:qty,line_total:line});
+      const p = byId.get(Number(item.id));
+      const qty = Number(item.quantity);
+
+      if (!p || !Number.isInteger(qty) || qty < 1 || qty > 99) {
+        return res.status(400).json({
+          error: "एक या अधिक सामान उपलब्ध नहीं हैं।"
+        });
+      }
+
+      const line = Number(p.price) * qty;
+      total += line;
+
+      verified.push({
+        id: p.id,
+        name: p.name,
+        price: Number(p.price),
+        quantity: qty,
+        line_total: line
+      });
     }
-    const result=await pool.query(
-      "INSERT INTO orders(customer_name,phone,fulfillment,address,items,total) VALUES($1,$2,$3,$4,$5,$6) RETURNING id",
-      [clean(name),clean(phone),fulfillment,clean(address),JSON.stringify(verified),total]
+
+    const result = await pool.query(
+      `INSERT INTO orders
+      (customer_name, phone, fulfillment, address, items, total, payment_method)
+      VALUES ($1,$2,$3,$4,$5,$6,$7)
+      RETURNING id`,
+      [
+        clean(name),
+        clean(phone),
+        fulfillment,
+        clean(address),
+        JSON.stringify(verified),
+        total,
+        payment_method
+      ]
     );
-    res.status(201).json({ok:true,orderId:result.rows[0].id,total});
-  } catch { res.status(500).json({error:"ऑर्डर सेव नहीं हो पाया।"}); }
+
+    res.status(201).json({
+      ok: true,
+      orderId: result.rows[0].id,
+      total
+    });
+
+  } catch {
+    res.status(500).json({
+      error: "ऑर्डर सेव नहीं हो पाया।"
+    });
+  }
 });
 
-app.post("/api/admin/login", async (req,res)=>{
-  const username=clean(req.body?.username), password=String(req.body?.password||"");
-  const okUser=username===process.env.ADMIN_USERNAME;
-  const okPass=okUser && await bcrypt.compare(password, await bcrypt.hash(process.env.ADMIN_PASSWORD, 10));
-  if (!okPass) return res.status(401).json({error:"यूज़रनेम या पासवर्ड गलत है।"});
-  const token=jwt.sign({role:"admin",username},process.env.JWT_SECRET,{expiresIn:"8h"});
-  res.cookie("admin_token",token,{httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"strict",maxAge:8*60*60*1000});
-  res.json({ok:true});
-});
-app.post("/api/admin/logout",(req,res)=>{res.clearCookie("admin_token",{httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"strict"});res.json({ok:true});});
-app.get("/api/admin/me",auth,(req,res)=>res.json({username:req.admin.username}));
+app.post("/api/admin/login", async (req, res) => {
+  const username = clean(req.body?.username);
+  const password = String(req.body?.password || "");
 
-app.post("/api/admin/products",auth,async(req,res)=>{
+  const okUser = username === process.env.ADMIN_USERNAME;
+
+  const okPass = okUser &&
+    await bcrypt.compare(
+      password,
+      await bcrypt.hash(process.env.ADMIN_PASSWORD, 10)
+    );
+
+  if (!okPass) {
+    return res.status(401).json({
+      error: "यूज़रनेम या पासवर्ड गलत है।"
+    });
+  }
+
+  const token = jwt.sign(
+    { role: "admin", username },
+    process.env.JWT_SECRET,
+    { expiresIn: "8h" }
+  );
+
+  res.cookie("admin_token", token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "strict",
+    maxAge: 8 * 60 * 60 * 1000
+  });
+
+  res.json({ ok: true });
+});
+
+app.post("/api/admin/logout", (req, res) => {
+  res.clearCookie("admin_token", {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "strict"
+  });
+
+  res.json({ ok: true });
+});
+
+app.get("/api/admin/me", auth, (req, res) =>
+  res.json({ username: req.admin.username })
+);
+
+app.post("/api/admin/products", auth, async (req, res) => {
   try {
-    const {name,description,category,price,unit,image_url,in_stock}=req.body||{};
-    const n=clean(name), p=Number(price);
-    if(!n||n.length>120||!Number.isFinite(p)||p<0) return res.status(400).json({error:"नाम और सही कीमत जरूरी है।"});
-    const {rows}=await pool.query(
-      "INSERT INTO products(name,description,category,price,unit,image_url,in_stock) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *",
-      [n,clean(description),clean(category)||"अन्य",p,clean(unit)||"पीस",clean(image_url),in_stock!==false]
+    const {
+      name,
+      description,
+      category,
+      price,
+      unit,
+      image_url,
+      in_stock
+    } = req.body || {};
+
+    const n = clean(name);
+    const p = Number(price);
+
+    if (!n || n.length > 120 || !Number.isFinite(p) || p < 0) {
+      return res.status(400).json({
+        error: "नाम और सही कीमत जरूरी है।"
+      });
+    }
+
+    const { rows } = await pool.query(
+      `INSERT INTO products
+      (name,description,category,price,unit,image_url,in_stock)
+      VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+      [
+        n,
+        clean(description),
+        clean(category) || "अन्य",
+        p,
+        clean(unit) || "पीस",
+        clean(image_url),
+        in_stock !== false
+      ]
     );
+
     res.status(201).json(rows[0]);
-  }catch{res.status(500).json({error:"सामान सेव नहीं हुआ।"});}
-});
-app.put("/api/admin/products/:id",auth,async(req,res)=>{
-  try{
-    const {name,description,category,price,unit,image_url,in_stock}=req.body||{};
-    const n=clean(name),p=Number(price);
-    if(!n||!Number.isFinite(p)||p<0)return res.status(400).json({error:"नाम और सही कीमत जरूरी है।"});
-    const {rows}=await pool.query(
-      "UPDATE products SET name=$1,description=$2,category=$3,price=$4,unit=$5,image_url=$6,in_stock=$7 WHERE id=$8 RETURNING *",
-      [n,clean(description),clean(category)||"अन्य",p,clean(unit)||"पीस",clean(image_url),in_stock!==false,Number(req.params.id)]
-    );
-    if(!rows.length)return res.status(404).json({error:"सामान नहीं मिला।"});
-    res.json(rows[0]);
-  }catch{res.status(500).json({error:"सामान अपडेट नहीं हुआ।"});}
-});
-app.delete("/api/admin/products/:id",auth,async(req,res)=>{
-  try{await pool.query("DELETE FROM products WHERE id=$1",[Number(req.params.id)]);res.json({ok:true});}
-  catch{res.status(500).json({error:"सामान हटाया नहीं जा सका।"});}
-});
-app.get("/api/admin/orders",auth,async(req,res)=>{
-  try{const {rows}=await pool.query("SELECT * FROM orders ORDER BY created_at DESC LIMIT 200");res.json(rows);}
-  catch{res.status(500).json({error:"ऑर्डर लोड नहीं हुए।"});}
-});
-app.patch("/api/admin/orders/:id",auth,async(req,res)=>{
-  const status=clean(req.body?.status);
-  if(!["नया","पुष्टि","तैयार","डिलीवर","रद्द"].includes(status))return res.status(400).json({error:"गलत स्टेटस।"});
-  try{const {rows}=await pool.query("UPDATE orders SET status=$1 WHERE id=$2 RETURNING *",[status,Number(req.params.id)]);
-    if(!rows.length)return res.status(404).json({error:"ऑर्डर नहीं मिला।"});res.json(rows[0]);}
-  catch{res.status(500).json({error:"ऑर्डर अपडेट नहीं हुआ।"});}
+
+  } catch {
+    res.status(500).json({ error: "सामान सेव नहीं हुआ।" });
+  }
 });
 
-app.get("/admin",(req,res)=>res.sendFile(path.join(__dirname,"public","admin.html")));
-initDb().then(()=>app.listen(PORT,()=>console.log(`VINOD KIRYANA STORE running on ${PORT}`)))
-.catch(err=>{console.error("Database initialization failed:",err.message);process.exit(1);});
+app.put("/api/admin/products/:id", auth, async (req, res) => {
+  try {
+    const {
+      name,
+      description,
+      category,
+      price,
+      unit,
+      image_url,
+      in_stock
+    } = req.body || {};
+
+    const n = clean(name);
+    const p = Number(price);
+
+    if (!n || !Number.isFinite(p) || p < 0) {
+      return res.status(400).json({
+        error: "नाम और सही कीमत जरूरी है।"
+      });
+    }
+
+    const { rows } = await pool.query(
+      `UPDATE products
+      SET name=$1,description=$2,category=$3,price=$4,
+      unit=$5,image_url=$6,in_stock=$7
+      WHERE id=$8 RETURNING *`,
+      [
+        n,
+        clean(description),
+        clean(category) || "अन्य",
+        p,
+        clean(unit) || "पीस",
+        clean(image_url),
+        in_stock !== false,
+        Number(req.params.id)
+      ]
+    );
+
+    if (!rows.length) {
+      return res.status(404).json({ error: "सामान नहीं मिला।" });
+    }
+
+    res.json(rows[0]);
+
+  } catch {
+    res.status(500).json({ error: "सामान अपडेट नहीं हुआ।" });
+  }
+});
+
+app.delete("/api/admin/products/:id", auth, async (req, res) => {
+  try {
+    await pool.query(
+      "DELETE FROM products WHERE id=$1",
+      [Number(req.params.id)]
+    );
+
+    res.json({ ok: true });
+
+  } catch {
+    res.status(500).json({
+      error: "सामान हटाया नहीं जा सका।"
+    });
+  }
+});
+
+app.get("/api/admin/orders", auth, async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      "SELECT * FROM orders ORDER BY created_at DESC LIMIT 200"
+    );
+
+    res.json(rows);
+
+  } catch {
+    res.status(500).json({ error: "ऑर्डर लोड नहीं हुए।" });
+  }
+});
+
+app.patch("/api/admin/orders/:id", auth, async (req, res) => {
+  const status = clean(req.body?.status);
+
+  if (!["नया", "पुष्टि", "तैयार", "डिलीवर", "रद्द"].includes(status)) {
+    return res.status(400).json({ error: "गलत स्टेटस।" });
+  }
+
+  try {
+    const { rows } = await pool.query(
+      "UPDATE orders SET status=$1 WHERE id=$2 RETURNING *",
+      [status, Number(req.params.id)]
+    );
+
+    if (!rows.length) {
+      return res.status(404).json({ error: "ऑर्डर नहीं मिला।" });
+    }
+
+    res.json(rows[0]);
+
+  } catch {
+    res.status(500).json({ error: "ऑर्डर अपडेट नहीं हुआ।" });
+  }
+});
+
+app.get("/admin", (req, res) =>
+  res.sendFile(path.join(__dirname, "public", "admin.html"))
+);
+
+initDb()
+  .then(() => app.listen(PORT, () =>
+    console.log(`VINOD KIRYANA STORE running on ${PORT}`)
+  ))
+  .catch(err => {
+    console.error("Database initialization failed:", err.message);
+    process.exit(1);
+  });
+```
