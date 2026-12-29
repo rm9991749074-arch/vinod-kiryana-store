@@ -1,4 +1,4 @@
-```javascript
+
 const $ = (selector) => document.querySelector(selector);
 
 let products = [];
@@ -421,4 +421,3 @@ async function submitOrder(event) {
 }
 
 loadProducts();
-```
