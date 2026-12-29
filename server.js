@@ -1,4 +1,4 @@
-```javascript
+
 const express = require("express");
 const helmet = require("helmet");
 const cookieParser = require("cookie-parser");
@@ -413,4 +413,4 @@ initDb()
     console.error("Database initialization failed:", err.message);
     process.exit(1);
   });
-```
+
