@@ -10,11 +10,16 @@ const path = require("path");
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-const required = ["DATABASE_URL", "JWT_SECRET", "ADMIN_USERNAME", "ADMIN_PASSWORD"];
+const required = [
+  "DATABASE_URL",
+  "JWT_SECRET",
+  "ADMIN_USERNAME",
+  "ADMIN_PASSWORD"
+];
 
 for (const key of required) {
   if (!process.env[key]) {
-   console.error("Missing required environment variable: " + key);
+    console.error("Missing required environment variable: " + key);
     process.exit(1);
   }
 }
@@ -70,6 +75,10 @@ async function initDb() {
     ALTER TABLE orders
     ADD COLUMN IF NOT EXISTS payment_method VARCHAR(40)
     DEFAULT 'Cash on Delivery';
+
+    ALTER TABLE orders
+    ADD COLUMN IF NOT EXISTS delivery_charge NUMERIC(10,2)
+    DEFAULT 0;
   `);
 }
 
@@ -101,6 +110,7 @@ app.get("/api/products", async (req, res) => {
     const { rows } = await pool.query(
       "SELECT id,name,description,category,price,unit,image_url,in_stock FROM products ORDER BY id DESC"
     );
+
     res.json(rows);
   } catch {
     res.status(500).json({ error: "सामान लोड नहीं हो पाया।" });
@@ -117,7 +127,8 @@ app.post("/api/orders", async (req, res) => {
       items
     } = req.body || {};
 
-    const payment_method = req.body?.payment_method || "Cash on Delivery";
+    const payment_method =
+      req.body?.payment_method || "Cash on Delivery";
 
     if (
       !clean(name) ||
@@ -154,7 +165,7 @@ app.post("/api/orders", async (req, res) => {
 
     const byId = new Map(products.map(p => [p.id, p]));
 
-    let total = 0;
+    let subtotal = 0;
     let verified = [];
 
     for (const item of items) {
@@ -168,7 +179,7 @@ app.post("/api/orders", async (req, res) => {
       }
 
       const line = Number(p.price) * qty;
-      total += line;
+      subtotal += line;
 
       verified.push({
         id: p.id,
@@ -179,10 +190,18 @@ app.post("/api/orders", async (req, res) => {
       });
     }
 
+    const deliveryCharge =
+      fulfillment === "Home Delivery" && subtotal < 100
+        ? 29
+        : 0;
+
+    const total = subtotal + deliveryCharge;
+
     const result = await pool.query(
       `INSERT INTO orders
-      (customer_name, phone, fulfillment, address, items, total, payment_method)
-      VALUES ($1,$2,$3,$4,$5,$6,$7)
+      (customer_name, phone, fulfillment, address, items,
+       total, payment_method, delivery_charge)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
       RETURNING id`,
       [
         clean(name),
@@ -191,17 +210,22 @@ app.post("/api/orders", async (req, res) => {
         clean(address),
         JSON.stringify(verified),
         total,
-        payment_method
+        payment_method,
+        deliveryCharge
       ]
     );
 
     res.status(201).json({
       ok: true,
       orderId: result.rows[0].id,
+      subtotal,
+      deliveryCharge,
       total
     });
 
-  } catch {
+  } catch (error) {
+    console.error("Order error:", error.message);
+
     res.status(500).json({
       error: "ऑर्डर सेव नहीं हो पाया।"
     });
@@ -413,4 +437,3 @@ initDb()
     console.error("Database initialization failed:", err.message);
     process.exit(1);
   });
-
