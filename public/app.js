@@ -22,6 +22,25 @@ function money(value) {
   return "₹" + Number(value || 0).toFixed(2);
 }
 
+function getTotal() {
+  return cart.reduce(
+    (sum, item) => sum + Number(item.price) * item.quantity,
+    0
+  );
+}
+
+function getDeliveryCharge() {
+  const fulfillment = $("#fulfillment")?.value || "Home Delivery";
+
+  if (fulfillment !== "Home Delivery") return 0;
+
+  return getTotal() < 100 ? 29 : 0;
+}
+
+function getGrandTotal() {
+  return getTotal() + getDeliveryCharge();
+}
+
 async function loadProducts() {
   try {
     $("#products").innerHTML = "सामान लोड हो रहा है...";
@@ -164,6 +183,12 @@ function renderStore() {
           <option value="Store पर Cash Payment">Store पर Cash Payment</option>
         </select>
 
+        <div id="checkoutTotals">
+          <p>सामान की कीमत: ${money(getTotal())}</p>
+          <p>डिलीवरी चार्ज: ${money(getDeliveryCharge())}</p>
+          <h3>कुल राशि: ${money(getGrandTotal())}</h3>
+        </div>
+
         <button type="submit" id="orderButton">
           ऑर्डर करें
         </button>
@@ -175,7 +200,7 @@ function renderStore() {
     <div class="sticky-cart" id="stickyCart">
       <div>
         <strong>🛒 ${totalItems} सामान</strong>
-        <span>${money(getTotal())}</span>
+        <span>${money(getGrandTotal())}</span>
       </div>
       <button type="button" id="stickyCartButton">
         कार्ट देखें
@@ -188,7 +213,14 @@ function renderStore() {
 
 function renderCart() {
   if (!cart.length) {
-    return "<p>आपका कार्ट खाली है। पहले सामान जोड़ें।</p>";
+    return `
+      <p>आपका कार्ट खाली है। पहले सामान जोड़ें।</p>
+      <div id="cartTotals">
+        <p>सामान की कीमत: ₹0.00</p>
+        <p>डिलीवरी चार्ज: ₹0.00</p>
+        <h3>कुल राशि: ₹0.00</h3>
+      </div>
+    `;
   }
 
   return `
@@ -204,15 +236,40 @@ function renderCart() {
       </div>
     `).join("")}
 
-    <h3>कुल राशि: ${money(getTotal())}</h3>
+    <div id="cartTotals">
+      <p>सामान की कीमत: ${money(getTotal())}</p>
+      <p>डिलीवरी चार्ज: ${money(getDeliveryCharge())}</p>
+      <h3>कुल राशि: ${money(getGrandTotal())}</h3>
+    </div>
   `;
 }
 
-function getTotal() {
-  return cart.reduce(
-    (sum, item) => sum + Number(item.price) * item.quantity,
-    0
-  );
+function updateDeliverySummary() {
+  const totals = $("#cartTotals");
+
+  if (totals) {
+    totals.innerHTML = `
+      <p>सामान की कीमत: ${money(getTotal())}</p>
+      <p>डिलीवरी चार्ज: ${money(getDeliveryCharge())}</p>
+      <h3>कुल राशि: ${money(getGrandTotal())}</h3>
+    `;
+  }
+
+  const checkoutTotals = $("#checkoutTotals");
+
+  if (checkoutTotals) {
+    checkoutTotals.innerHTML = `
+      <p>सामान की कीमत: ${money(getTotal())}</p>
+      <p>डिलीवरी चार्ज: ${money(getDeliveryCharge())}</p>
+      <h3>कुल राशि: ${money(getGrandTotal())}</h3>
+    `;
+  }
+
+  const stickyTotal = document.querySelector("#stickyCart span");
+
+  if (stickyTotal) {
+    stickyTotal.textContent = money(getGrandTotal());
+  }
 }
 
 function attachEvents() {
@@ -309,13 +366,15 @@ function attachEvents() {
     });
   });
 
-  $("#fulfillment").addEventListener(
-    "change", updateAddressVisibility
-  );
+  $("#fulfillment").addEventListener("change", () => {
+    updateAddressVisibility();
+    updateDeliverySummary();
+  });
 
   $("#checkoutForm").addEventListener("submit", submitOrder);
 
   updateAddressVisibility();
+  updateDeliverySummary();
 }
 
 function updateAddressVisibility() {
@@ -394,6 +453,8 @@ async function submitOrder(event) {
       ...cart.map(item =>
         `${item.name} × ${item.quantity} = ${money(item.price * item.quantity)}`
       ),
+      `सामान की कीमत: ${money(result.subtotal)}`,
+      `डिलीवरी चार्ज: ${money(result.deliveryCharge)}`,
       `कुल राशि: ${money(result.total)}`
     ].filter(Boolean).join("\n");
 
@@ -403,6 +464,8 @@ async function submitOrder(event) {
     $("#orderMessage").innerHTML = `
       <strong>ऑर्डर सफलतापूर्वक सेव हो गया!</strong>
       <p>ऑर्डर नंबर: ${safe(result.orderId)}</p>
+      <p>सामान की कीमत: ${money(result.subtotal)}</p>
+      <p>डिलीवरी चार्ज: ${money(result.deliveryCharge)}</p>
       <p>कुल राशि: ${money(result.total)}</p>
       <p>Payment: ${safe(payment_method)}</p>
       <a
