@@ -1,3 +1,4 @@
+
 const $ = (selector) => document.querySelector(selector);
 
 async function api(url, options = {}) {
@@ -48,7 +49,6 @@ $("#loginForm").addEventListener("submit", async (event) => {
   event.preventDefault();
 
   const form = event.currentTarget;
-
   const username = form.elements.username.value.trim();
   const password = form.elements.password.value;
 
@@ -89,10 +89,8 @@ $("#logout").addEventListener("click", async () => {
 async function checkLogin() {
   try {
     await api("/api/admin/me");
-
     showDashboard();
     await loadProducts();
-
   } catch (error) {
     showLogin();
   }
@@ -101,7 +99,6 @@ async function checkLogin() {
 // TABS
 document.querySelectorAll(".tab").forEach(button => {
   button.addEventListener("click", async () => {
-
     document.querySelectorAll(".tab").forEach(tab => {
       tab.classList.remove("active");
     });
@@ -113,13 +110,8 @@ document.querySelectorAll(".tab").forEach(button => {
     $("#productsTab").hidden = tab !== "products";
     $("#ordersTab").hidden = tab !== "orders";
 
-    if (tab === "products") {
-      await loadProducts();
-    }
-
-    if (tab === "orders") {
-      await loadOrders();
-    }
+    if (tab === "products") await loadProducts();
+    if (tab === "orders") await loadOrders();
   });
 });
 
@@ -132,26 +124,19 @@ async function loadProducts() {
 
     $("#productList").innerHTML = products.map(p => `
       <div class="order-card">
-
         <h3>${esc(p.name)}</h3>
-
         <p>कीमत: ₹${esc(p.price)} / ${esc(p.unit)}</p>
-
         <p>Category: ${esc(p.category)}</p>
-
         <p>स्टॉक: ${p.in_stock ? "उपलब्ध" : "खत्म"}</p>
 
-        <button type="button"
-          onclick="editProduct(${Number(p.id)})">
+        <button type="button" onclick="editProduct(${Number(p.id)})">
           Edit
         </button>
 
-        <button type="button"
-          class="secondary"
+        <button type="button" class="secondary"
           onclick="deleteProduct(${Number(p.id)})">
           Delete
         </button>
-
       </div>
     `).join("");
 
@@ -160,15 +145,17 @@ async function loadProducts() {
   }
 }
 
-// RESET PRODUCT FORM
+// RESET PRODUCT FORM - FIXED
 function resetProductForm() {
   const form = $("#productForm");
 
-  // Native reset method को सीधे चलाएँ
-  HTMLFormElement.prototype.reset.call(form);
-
-  form.elements.id.value = "";
-  form.elements.in_stock.checked = true;
+  form.querySelectorAll("input").forEach(input => {
+    if (input.type === "checkbox") {
+      input.checked = true;
+    } else {
+      input.value = "";
+    }
+  });
 
   message("#productMsg", "");
 }
@@ -196,9 +183,7 @@ $("#productForm").addEventListener("submit", async (event) => {
 
   try {
     await api(
-      id
-        ? `/api/admin/products/${id}`
-        : "/api/admin/products",
+      id ? `/api/admin/products/${id}` : "/api/admin/products",
       {
         method: id ? "PUT" : "POST",
         body: JSON.stringify(product)
@@ -206,7 +191,6 @@ $("#productForm").addEventListener("submit", async (event) => {
     );
 
     resetProductForm();
-
     message("#productMsg", "सामान सफलतापूर्वक सेव हो गया।");
 
     await loadProducts();
@@ -218,7 +202,6 @@ $("#productForm").addEventListener("submit", async (event) => {
 
 // EDIT PRODUCT
 window.editProduct = function(id) {
-
   const product = (window.adminProducts || []).find(
     p => Number(p.id) === Number(id)
   );
@@ -238,18 +221,12 @@ window.editProduct = function(id) {
 
   message("#productMsg", "बदलाव करके Save Product दबाएँ।");
 
-  window.scrollTo({
-    top: 0,
-    behavior: "smooth"
-  });
+  window.scrollTo({ top: 0, behavior: "smooth" });
 };
 
 // DELETE PRODUCT
 window.deleteProduct = async function(id) {
-
-  if (!confirm("क्या आप यह सामान हटाना चाहते हैं?")) {
-    return;
-  }
+  if (!confirm("क्या आप यह सामान हटाना चाहते हैं?")) return;
 
   try {
     await api(`/api/admin/products/${id}`, {
@@ -265,7 +242,6 @@ window.deleteProduct = async function(id) {
 
 // LOAD ORDERS
 async function loadOrders() {
-
   $("#ordersList").textContent = "ऑर्डर लोड हो रहे हैं...";
 
   try {
@@ -277,28 +253,14 @@ async function loadOrders() {
     }
 
     $("#ordersList").innerHTML = orders.map(o => `
-
       <div class="order-card">
-
         <h3>Order #${esc(o.id)}</h3>
-
         <p>नाम: ${esc(o.customer_name)}</p>
-
         <p>मोबाइल: ${esc(o.phone)}</p>
-
         <p>ऑर्डर: ${esc(o.fulfillment)}</p>
-
         <p>कुल कीमत: ₹${esc(o.total)}</p>
-
-        <p>
-          Payment:
-          ${esc(o.payment_method || "Cash on Delivery")}
-        </p>
-
-        <p>
-          पता:
-          ${esc(o.address || "पता उपलब्ध नहीं है")}
-        </p>
+        <p>Payment: ${esc(o.payment_method || "Cash on Delivery")}</p>
+        <p>पता: ${esc(o.address || "पता उपलब्ध नहीं है")}</p>
 
         <p>
           सामान:
@@ -309,24 +271,16 @@ async function loadOrders() {
 
         <label>
           ऑर्डर स्टेटस:
-
           <select onchange="updateOrderStatus(${Number(o.id)}, this.value)">
-
             ${["नया", "पुष्टि", "तैयार", "डिलीवर", "रद्द"].map(status => `
-              <option
-                value="${status}"
-                ${o.status === status ? "selected" : ""}
-              >
+              <option value="${status}"
+                ${o.status === status ? "selected" : ""}>
                 ${status}
               </option>
             `).join("")}
-
           </select>
-
         </label>
-
       </div>
-
     `).join("");
 
   } catch (error) {
@@ -336,7 +290,6 @@ async function loadOrders() {
 
 // UPDATE ORDER STATUS
 window.updateOrderStatus = async function(id, status) {
-
   try {
     await api(`/api/admin/orders/${id}`, {
       method: "PATCH",
