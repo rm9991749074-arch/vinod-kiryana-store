@@ -86,7 +86,9 @@ function auth(req, res, next) {
   const token = req.cookies.admin_token;
 
   if (!token) {
-    return res.status(401).json({ error: "लॉगिन आवश्यक है।" });
+    return res.status(401).json({
+      error: "लॉगिन आवश्यक है।"
+    });
   }
 
   try {
@@ -102,9 +104,13 @@ function auth(req, res, next) {
 const clean = v => String(v ?? "").trim();
 
 app.get("/api/health", (req, res) =>
-  res.json({ ok: true, store: "VINOD KIRYANA STORE" })
+  res.json({
+    ok: true,
+    store: "VINOD KIRYANA STORE"
+  })
 );
 
+// PRODUCTS
 app.get("/api/products", async (req, res) => {
   try {
     const { rows } = await pool.query(
@@ -112,11 +118,15 @@ app.get("/api/products", async (req, res) => {
     );
 
     res.json(rows);
-  } catch {
-    res.status(500).json({ error: "सामान लोड नहीं हो पाया।" });
+  } catch (error) {
+    console.error(error.message);
+    res.status(500).json({
+      error: "सामान लोड नहीं हो पाया।"
+    });
   }
 });
 
+// CREATE ORDER
 app.post("/api/orders", async (req, res) => {
   try {
     const {
@@ -132,6 +142,7 @@ app.post("/api/orders", async (req, res) => {
 
     if (
       !clean(name) ||
+      clean(name).length > 120 ||
       !/^[0-9]{10}$/.test(clean(phone)) ||
       !["Home Delivery", "Store Pickup"].includes(fulfillment) ||
       !["Cash on Delivery", "Store पर Cash Payment"].includes(payment_method) ||
@@ -232,6 +243,60 @@ app.post("/api/orders", async (req, res) => {
   }
 });
 
+// CUSTOMER ORDER TRACKING
+app.get("/api/orders/track/:id", async (req, res) => {
+  try {
+    const orderId = Number(req.params.id);
+    const phone = String(req.query.phone || "").trim();
+
+    if (
+      !Number.isSafeInteger(orderId) ||
+      orderId <= 0 ||
+      !/^[0-9]{10}$/.test(phone)
+    ) {
+      return res.status(400).json({
+        error: "सही Order ID और मोबाइल नंबर डालें।"
+      });
+    }
+
+    const { rows } = await pool.query(
+      `SELECT id, phone, items, total, status, delivery_charge
+       FROM orders
+       WHERE id = $1 AND phone = $2`,
+      [orderId, phone]
+    );
+
+    if (!rows.length) {
+      return res.status(404).json({
+        error: "ऑर्डर नहीं मिला। Order ID और मोबाइल नंबर जाँचें।"
+      });
+    }
+
+    const order = rows[0];
+
+    const subtotal = (order.items || []).reduce(
+      (sum, item) => sum + Number(item.line_total || 0),
+      0
+    );
+
+    res.json({
+      id: order.id,
+      status: order.status,
+      subtotal,
+      delivery_charge: Number(order.delivery_charge || 0),
+      total: Number(order.total)
+    });
+
+  } catch (error) {
+    console.error("Tracking error:", error.message);
+
+    res.status(500).json({
+      error: "ऑर्डर की जानकारी नहीं मिल पाई।"
+    });
+  }
+});
+
+// ADMIN LOGIN
 app.post("/api/admin/login", async (req, res) => {
   const username = clean(req.body?.username);
   const password = String(req.body?.password || "");
@@ -266,6 +331,7 @@ app.post("/api/admin/login", async (req, res) => {
   res.json({ ok: true });
 });
 
+// ADMIN LOGOUT
 app.post("/api/admin/logout", (req, res) => {
   res.clearCookie("admin_token", {
     httpOnly: true,
@@ -276,10 +342,14 @@ app.post("/api/admin/logout", (req, res) => {
   res.json({ ok: true });
 });
 
+// ADMIN DETAILS
 app.get("/api/admin/me", auth, (req, res) =>
-  res.json({ username: req.admin.username })
+  res.json({
+    username: req.admin.username
+  })
 );
 
+// ADD PRODUCT
 app.post("/api/admin/products", auth, async (req, res) => {
   try {
     const {
@@ -318,11 +388,15 @@ app.post("/api/admin/products", auth, async (req, res) => {
 
     res.status(201).json(rows[0]);
 
-  } catch {
-    res.status(500).json({ error: "सामान सेव नहीं हुआ।" });
+  } catch (error) {
+    console.error(error.message);
+    res.status(500).json({
+      error: "सामान सेव नहीं हुआ।"
+    });
   }
 });
 
+// UPDATE PRODUCT
 app.put("/api/admin/products/:id", auth, async (req, res) => {
   try {
     const {
@@ -362,16 +436,22 @@ app.put("/api/admin/products/:id", auth, async (req, res) => {
     );
 
     if (!rows.length) {
-      return res.status(404).json({ error: "सामान नहीं मिला।" });
+      return res.status(404).json({
+        error: "सामान नहीं मिला।"
+      });
     }
 
     res.json(rows[0]);
 
-  } catch {
-    res.status(500).json({ error: "सामान अपडेट नहीं हुआ।" });
+  } catch (error) {
+    console.error(error.message);
+    res.status(500).json({
+      error: "सामान अपडेट नहीं हुआ।"
+    });
   }
 });
 
+// DELETE PRODUCT
 app.delete("/api/admin/products/:id", auth, async (req, res) => {
   try {
     await pool.query(
@@ -381,13 +461,15 @@ app.delete("/api/admin/products/:id", auth, async (req, res) => {
 
     res.json({ ok: true });
 
-  } catch {
+  } catch (error) {
+    console.error(error.message);
     res.status(500).json({
       error: "सामान हटाया नहीं जा सका।"
     });
   }
 });
 
+// ADMIN ORDERS
 app.get("/api/admin/orders", auth, async (req, res) => {
   try {
     const { rows } = await pool.query(
@@ -396,16 +478,22 @@ app.get("/api/admin/orders", auth, async (req, res) => {
 
     res.json(rows);
 
-  } catch {
-    res.status(500).json({ error: "ऑर्डर लोड नहीं हुए।" });
+  } catch (error) {
+    console.error(error.message);
+    res.status(500).json({
+      error: "ऑर्डर लोड नहीं हुए।"
+    });
   }
 });
 
+// UPDATE ORDER STATUS
 app.patch("/api/admin/orders/:id", auth, async (req, res) => {
   const status = clean(req.body?.status);
 
   if (!["नया", "पुष्टि", "तैयार", "डिलीवर", "रद्द"].includes(status)) {
-    return res.status(400).json({ error: "गलत स्टेटस।" });
+    return res.status(400).json({
+      error: "गलत स्टेटस।"
+    });
   }
 
   try {
@@ -415,20 +503,27 @@ app.patch("/api/admin/orders/:id", auth, async (req, res) => {
     );
 
     if (!rows.length) {
-      return res.status(404).json({ error: "ऑर्डर नहीं मिला।" });
+      return res.status(404).json({
+        error: "ऑर्डर नहीं मिला।"
+      });
     }
 
     res.json(rows[0]);
 
-  } catch {
-    res.status(500).json({ error: "ऑर्डर अपडेट नहीं हुआ।" });
+  } catch (error) {
+    console.error(error.message);
+    res.status(500).json({
+      error: "ऑर्डर अपडेट नहीं हुआ।"
+    });
   }
 });
 
+// ADMIN PAGE
 app.get("/admin", (req, res) =>
   res.sendFile(path.join(__dirname, "public", "admin.html"))
 );
 
+// START SERVER
 initDb()
   .then(() => app.listen(PORT, () =>
     console.log(`VINOD KIRYANA STORE running on ${PORT}`)
