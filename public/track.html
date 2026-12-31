@@ -1,1 +1,173 @@
 
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Track Order - VINOD KIRYANA STORE</title>
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 20px;
+      font-family: Arial, sans-serif;
+      background: #fffbea;
+      color: #222;
+    }
+
+    .container {
+      max-width: 500px;
+      margin: 45px auto;
+      background: white;
+      padding: 25px;
+      border-radius: 15px;
+      box-shadow: 0 4px 18px #00000012;
+    }
+
+    h1 { color: #218838; text-align: center; }
+    p { line-height: 1.5; }
+
+    input {
+      width: 100%;
+      padding: 13px;
+      margin: 9px 0;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      font-size: 16px;
+    }
+
+    button {
+      width: 100%;
+      padding: 14px;
+      background: #218838;
+      color: white;
+      border: 0;
+      border-radius: 8px;
+      font-size: 16px;
+      cursor: pointer;
+      margin-top: 10px;
+    }
+
+    #result {
+      margin-top: 20px;
+      padding: 15px;
+      background: #f5f7ef;
+      border-radius: 10px;
+      display: none;
+    }
+
+    .status {
+      font-size: 20px;
+      font-weight: bold;
+      color: #218838;
+    }
+
+    .error { color: #c62828; }
+
+    a { color: #218838; }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <h1>VINOD KIRYANA STORE</h1>
+    <h2>📦 अपना ऑर्डर ट्रैक करें</h2>
+
+    <p>अपना Order ID और ऑर्डर करते समय दिया गया मोबाइल नंबर डालें।</p>
+
+    <form id="trackForm">
+      <input
+        type="number"
+        id="orderId"
+        placeholder="Order ID"
+        required
+        min="1"
+      >
+
+      <input
+        type="tel"
+        id="phone"
+        placeholder="10 अंकों का मोबाइल नंबर"
+        required
+        maxlength="10"
+        pattern="[0-9]{10}"
+      >
+
+      <button type="submit" id="trackButton">
+        ऑर्डर ट्रैक करें
+      </button>
+    </form>
+
+    <div id="result"></div>
+
+    <p style="text-align:center;margin-top:25px;">
+      <a href="/">← वापस दुकान पर जाएँ</a>
+    </p>
+  </div>
+
+  <script>
+    const form = document.getElementById("trackForm");
+    const result = document.getElementById("result");
+    const button = document.getElementById("trackButton");
+
+    form.addEventListener("submit", async function(event) {
+      event.preventDefault();
+
+      const orderId = document.getElementById("orderId").value.trim();
+      const phone = document.getElementById("phone").value.trim();
+
+      if (!/^[0-9]{10}$/.test(phone)) {
+        result.style.display = "block";
+        result.innerHTML = '<p class="error">सही 10 अंकों का मोबाइल नंबर डालें।</p>';
+        return;
+      }
+
+      button.disabled = true;
+      button.textContent = "ऑर्डर खोज रहे हैं...";
+      result.style.display = "block";
+      result.textContent = "कृपया इंतजार करें...";
+
+      try {
+        const response = await fetch(
+          "/api/orders/track/" + encodeURIComponent(orderId) +
+          "?phone=" + encodeURIComponent(phone)
+        );
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.error || "ऑर्डर नहीं मिला।");
+        }
+
+        result.innerHTML = `
+          <h3>आपका ऑर्डर मिल गया!</h3>
+          <p>Order ID: ${escapeHTML(data.id)}</p>
+          <p class="status">स्थिति: ${escapeHTML(data.status)}</p>
+          <p>सामान की कीमत: ₹${Number(data.subtotal).toFixed(2)}</p>
+          <p>डिलीवरी चार्ज: ₹${Number(data.delivery_charge).toFixed(2)}</p>
+          <h3>कुल राशि: ₹${Number(data.total).toFixed(2)}</h3>
+        `;
+
+      } catch (error) {
+        result.innerHTML =
+          '<p class="error">' + escapeHTML(error.message) + '</p>';
+      } finally {
+        button.disabled = false;
+        button.textContent = "ऑर्डर ट्रैक करें";
+      }
+    });
+
+    function escapeHTML(value) {
+      return String(value ?? "").replace(/[&<>"']/g, char => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+      })[char]);
+    }
+  </script>
+</body>
+</html>
+
